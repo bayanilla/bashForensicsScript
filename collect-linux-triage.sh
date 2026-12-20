@@ -15,6 +15,7 @@
 #   sudo bash collect-linux-triage.sh -o /mnt/evidence --encrypt-to-cert triage.pem
 
 COLLECTOR_VERSION='1.0.0'
+COLLECTOR_FILE=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")
 
 # Never trust the caller's PATH, aliases or locale on a host under investigation.
 # System directories first, so a planted /usr/local/bin/tar or ps is not used.
@@ -222,7 +223,6 @@ read_errors() {
     while IFS= read -r line && ((n < 5)); do
         [[ -z $line ]] && continue
         out+="${out:+; }$line"
-        n=$((n + 1))
     done < "$file"
     REPLY=$out
 }
@@ -235,7 +235,7 @@ read_errors() {
 #   -i PATH   Skip (Unavailable) unless PATH exists.
 #   -x CODES  Space-separated exit codes that still mean success, such as
 #             "0 1" for rpm -Va, which exits 1 when it reports changes.
-# COMMAND may be a shell function, which runs without a time limit.
+# COMMAND may be a shell function of this file. TIMEOUT 0 means no limit.
 run_source() {
     local need='' ok='0'
     while :; do
@@ -260,7 +260,11 @@ run_source() {
     mkdir -p -- "$ROOT/${rel%/*}"
     local out=$ROOT/$rel err=$WORK/stderr rc
     if declare -F -- "$1" >/dev/null; then
-        "$@" > "$out" 2> "$err" < /dev/null
+        # Shell functions get the same time limit by running in a new bash
+        # that sources this file (sourcing does not start a collection).
+        # shellcheck disable=SC2016 # expanded by the child bash
+        timeout -k 10 "$limit" bash -c 'source "$1" && shift && "$@"' _ "$COLLECTOR_FILE" "$@" \
+            > "$out" 2> "$err" < /dev/null
     else
         timeout -k 10 "$limit" "$@" > "$out" 2> "$err" < /dev/null
     fi
@@ -501,15 +505,32 @@ file_listing_header() {
 }
 
 # Lists files with metadata and hashes regular files up to 100 MiB.
+# Reads NUL-terminated listing rows (path first) and prints them with the
+# SHA-256 of each regular file up to MAX bytes. Files are hashed in batches by
+# one sha256sum per few thousand files, which matters on hosts where a
+# listing holds hundreds of thousands of files.
 hash_listing() {
-    local line path type size
+    local max=$1 line path type size rest rec h
+    local -a rows=() wanted=()
+    local -A hashes=()
     while IFS= read -r -d '' line; do
-        IFS=$'\t' read -r path type size _ <<< "$line"
-        REPLY=
-        if [[ $type == f ]] && ((size <= 104857600)); then
-            file_sha256 "$path" 2>/dev/null || REPLY=
-        fi
-        printf '%s\t%s\n' "$line" "$REPLY"
+        rows+=("$line")
+        path=${line%%$'\t'*}
+        rest=${line#*$'\t'}
+        type=${rest%%$'\t'*}
+        rest=${rest#*$'\t'}
+        size=${rest%%$'\t'*}
+        [[ $type == f ]] && ((size <= max)) && wanted+=("$path")
+    done
+    if ((${#wanted[@]})); then
+        while IFS= read -r -d '' rec; do
+            h=${rec%%  *}
+            hashes[${rec#*  }]=$h
+        done < <(printf '%s\0' "${wanted[@]}" | xargs -0 -r sha256sum -z -- 2>/dev/null)
+    fi
+    for line in "${rows[@]}"; do
+        path=${line%%$'\t'*}
+        printf '%s\t%s\n' "$line" "${hashes[$path]:-}"
     done
 }
 
@@ -521,7 +542,7 @@ temp_listing() {
     file_listing_header
     ((${#dirs[@]})) || return 0
     find "${dirs[@]}" -xdev -mindepth 1 \( -path "${OUTPUT_REAL:-/nonexistent}" -prune -o -printf "$listing_format" \) \
-        2>/dev/null | hash_listing
+        2>/dev/null | hash_listing 104857600
     return 0
 }
 
@@ -529,7 +550,7 @@ suid_listing() {
     local PRUNE
     prune_args
     file_listing_header
-    find / "${PRUNE[@]}" -type f \( -perm -4000 -o -perm -2000 \) -printf "$listing_format" 2>/dev/null | hash_listing
+    find / "${PRUNE[@]}" -type f \( -perm -4000 -o -perm -2000 \) -printf "$listing_format" 2>/dev/null | hash_listing 104857600
     return 0
 }
 
@@ -542,7 +563,7 @@ recent_listing() {
     done
     file_listing_header
     find "${dirs[@]}" "${PRUNE[@]}" \( -type f -o -type l \) \( -mtime -14 -o -ctime -14 \) \
-        -printf "$listing_format" 2>/dev/null | hash_listing
+        -printf "$listing_format" 2>/dev/null | hash_listing 20971520
     return 0
 }
 
@@ -866,6 +887,7 @@ parse_args() {
         check_certificate || return 1
     fi
     OUTPUT_REAL=$(cd -P -- "$OUTPUT_PATH" && pwd) || return 1
+    export OUTPUT_REAL
     OUTPUT_PATH=$OUTPUT_REAL
     local p
     for p in /var/log /run/log /proc /sys /dev "${EXTRA_PATHS[@]}"; do

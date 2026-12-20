@@ -276,6 +276,17 @@ test_real_run() {
         if have_python; then
             check "real $profile manifest parses" python3 -I -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$dir/Manifest.json"
             manifest_results "$dir/Manifest.json" | grep -E '\|(Partial|Failed|Denied)\|' >&2
+            # The slowest sources, to spot steps that are slow on this build.
+            python3 -I - "$dir/Manifest.json" <<'EOF' >&2
+import json, sys
+from datetime import datetime
+def t(s):
+    return datetime.strptime(s[:26].rstrip("Z"), "%Y-%m-%dT%H:%M:%S.%f")
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+rows = sorted(((t(r["FinishedUTC"]) - t(r["StartedUTC"])).total_seconds(), r["Source"]) for r in m["Results"])
+for seconds, source in rows[-5:]:
+    print("  %7.1fs %s" % (seconds, source))
+EOF
         fi
         if [[ $profile == full ]]; then
             check 'process details snapshot written' test -s "$dir/Snapshots/process-details.txt"
