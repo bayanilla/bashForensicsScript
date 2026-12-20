@@ -264,6 +264,11 @@ echo 'paste the recorded hash list SHA-256 here  SHA256SUMS' | sha256sum -c -
 sha256sum -c --quiet SHA256SUMS && echo 'All files verified'
 ```
 
+Use GNU `sha256sum`. A file name holding a newline or backslash is listed in
+the escaped form GNU coreutils uses; the Rust coreutils `sha256sum` that newer
+Ubuntu releases install by default skips such lines with a warning instead of
+checking them. The hashes in Manifest.json cover every file either way.
+
 ## Validation before field use
 
 Run the synthetic tests. They need no root access and cover partial, failed,

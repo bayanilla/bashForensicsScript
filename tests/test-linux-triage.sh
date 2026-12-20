@@ -67,12 +67,15 @@ test_json_escape() {
 }
 
 test_sums_line() {
-    local dir=$TEST_DIR/sums name names=($'odd\nname')
-    # Names with a backslash are only checked against GNU sha256sum; the Rust
-    # coreutils in newer Ubuntu releases read that escape differently.
-    sha256sum --version 2>/dev/null | grep -q GNU && names+=($'odd\nname\\x')
+    # Only GNU sha256sum reads escaped names. The Rust coreutils sha256sum
+    # (Ubuntu 25.10 and later) skips such lines with a warning.
+    if ! sha256sum --version 2>/dev/null | grep -q GNU; then
+        printf 'SKIPPED: escaped names need GNU sha256sum\n' >&2
+        return
+    fi
+    local dir=$TEST_DIR/sums name
     mkdir -p "$dir"
-    for name in "${names[@]}"; do
+    for name in $'odd\nname' $'odd\nname\\x'; do
         printf 'data' > "$dir/$name"
         file_sha256 "$dir/$name"
         sums_line "$REPLY" "$name" >> "$dir/list"
