@@ -19,6 +19,7 @@ jobs:
       - name: Synthetic tests (unprivileged)
         run: bash tests/test-linux-triage.sh
       - name: Synthetic and real collection as root
+        timeout-minutes: 30
         run: sudo bash tests/test-linux-triage.sh --real
 
   distributions:
