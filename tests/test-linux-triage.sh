@@ -189,7 +189,8 @@ root, fix = sys.argv[1], sys.argv[2]
 m = json.load(open(os.path.join(root, "Manifest.json"), encoding="utf-8"))
 files = [m["Summary"]] + [f for r in m["Results"] for f in r["Files"]]
 for f in files:
-    data = open(os.path.join(root, f["Path"]), "rb").read()
+    # Byte paths: Python 3.6 under LC_ALL=C cannot encode non-ASCII names.
+    data = open(os.fsencode(root) + b"/" + f["Path"].encode("utf-8"), "rb").read()
     assert hashlib.sha256(data).hexdigest() == f["SHA256"], f["Path"]
     assert len(data) == f["Bytes"], f["Path"]
 paths = {f.get("SourcePath") for f in files}
