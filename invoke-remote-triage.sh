@@ -11,7 +11,8 @@
 #   ./invoke-remote-triage.sh -d ./evidence -i ~/.ssh/ir.pem ec2-user@10.0.1.5 ubuntu@10.0.1.6
 #   ./invoke-remote-triage.sh -d ./evidence -c triage.pem ec2-user@10.0.1.5 -- --case-id IR-001
 
-PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+# System directories first, so a planted /usr/local/bin/tar or ps is not used.
+PATH='/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin:/usr/local/bin'
 export LC_ALL=C
 umask 077
 

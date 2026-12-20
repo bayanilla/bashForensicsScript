@@ -17,7 +17,8 @@
 COLLECTOR_VERSION='1.0.0'
 
 # Never trust the caller's PATH, aliases or locale on a host under investigation.
-PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+# System directories first, so a planted /usr/local/bin/tar or ps is not used.
+PATH='/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin:/usr/local/bin'
 export PATH
 export LC_ALL=C
 # All times in listings and command output are UTC.
@@ -346,12 +347,20 @@ copy_src() {
     local count
     count=$(tr -cd '\0' < "$list" | wc -c)
     if ((count > 0)); then
-        xargs -0 -r cp -a --parents -t "$dest" -- < "$list" 2>> "$err"
+        # tar keeps owners, modes, timestamps, symlinks and sparse files
+        # (such as lastlog), and creates the parent folders. cp --parents
+        # fails on some coreutils versions.
+        local owner=--no-same-owner
+        ((EUID == 0)) && owner=--same-owner
+        sed -z 's|^/||' "$list" > "$list.rel"
+        tar -C / --null --no-recursion --sparse -T "$list.rel" -cf - 2>> "$err" |
+            tar -C "$dest" -xpf - "$owner" 2>> "$err"
     fi
     SRC_OUT=("$base" "$meta_rel")
     local errors
-    # Warnings (cp notes on duplicate names) are not failures.
-    grep -v ': warning: ' "$err" > "$err.real"
+    # A log written to during the copy is still copied; tar notes it, and
+    # its closing summary line repeats the errors already counted.
+    grep -v -e 'file changed as we read it' -e 'Exiting with failure status' "$err" > "$err.real"
     mv -- "$err.real" "$err"
     errors=$(grep -c . "$err")
     SRC_RECORDS=$((count - errors))
