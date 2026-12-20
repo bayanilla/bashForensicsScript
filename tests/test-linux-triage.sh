@@ -267,7 +267,8 @@ test_real_run() {
     mkdir -p "$out"
     for profile in logs full; do
         local stdout
-        stdout=$(bash "$COLLECTOR" -o "$out" -p "$profile" --no-journal-json --case-id TEST 2>"$out/$profile.err")
+        # Progress goes to the console as it happens, so a slow step shows.
+        stdout=$(bash "$COLLECTOR" -o "$out" -p "$profile" --no-journal-json --case-id TEST --timeout 120 2> >(tee "$out/$profile.err" >&2))
         rc=$?
         printf '%s\n' "$stdout"
         check "real $profile run finished (exit $rc)" test "$rc" == 0 -o "$rc" == 2

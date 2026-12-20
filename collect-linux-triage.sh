@@ -182,6 +182,7 @@ begin_source() {
     SRC_RECORDS=0
     SRC_OUT=()
     SOURCES=$((SOURCES + 1))
+    SRC_SECONDS=$SECONDS
     progress "[$SOURCES] $SRC_KIND $SRC_NAME"
 }
 
@@ -217,6 +218,7 @@ end_source() {
     json_or_null "$error"; j+=",\"Error\":$REPLY"
     j+=",\"Files\":[$files]}"
     printf '%s\n' "$j" >> "$WORK/results"
+    progress "    $status, $SRC_RECORDS records, $((SECONDS - SRC_SECONDS))s"
 
     local row="<tr class=\"$status\"><td>$SRC_KIND</td>"
     html_escape "$SRC_NAME"; row+="<td>$REPLY</td><td>$status</td><td>$SRC_RECORDS</td>"
