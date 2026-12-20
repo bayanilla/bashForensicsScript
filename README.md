@@ -70,10 +70,22 @@ The archive is a `.tar.gz` rather than a ZIP because `zip` is not installed by
 default on many server images, and tar keeps Linux owners, modes and
 timestamps, which ZIP does not.
 
+## Run time
+
+Most sources take a second or less. The slow ones are package verification
+(`rpm -Va` or `dpkg --verify`, which reads every packaged file), the SUID/SGID
+and recently-changed scans (which walk local filesystems) and copying a large
+`/var/log`. On a small server expect a few minutes. On a GitHub-hosted Ubuntu
+VM with about 2,500 packages and 90 GB of preinstalled tools, a Full run with
+`--timeout 120` took under 9 minutes, and `dpkg --verify` hit its limit and
+was marked Partial. Raise `--timeout` where completeness matters more than
+time, or use `--no-fs-scan` for a quicker run. Each source prints its status,
+record count and duration on stderr as it finishes.
+
 ## Expected output
 
-A Full run prints lines like these. Progress lines go to stderr. The hashes,
-counts and names will differ.
+A Full run prints lines like these on stdout. The hashes, counts and names
+will differ.
 
 ```text
 Destination free space: 412.37 GiB
@@ -117,7 +129,7 @@ The evidence directory then holds:
 │   │   ├── containers-docker.txt, containers-docker-images.txt
 │   │   ├── filesystem-temp-directories.txt   /tmp, /var/tmp, /dev/shm with hashes
 │   │   ├── filesystem-suid-sgid.txt          With hashes
-│   │   ├── filesystem-recently-changed.txt   Changed in the last 14 days, with hashes
+│   │   ├── filesystem-recently-changed.txt   Changed in the last 14 days, hashed outside /usr, /opt, /lib, /bin, /sbin
 │   │   └── filesystem-bodyfile.txt           With --bodyfile only
 │   ├── Artifacts/               Full profile only
 │   │   ├── Files/               Copied files under their original absolute paths
@@ -169,7 +181,7 @@ whether it ran as root, the exact command line and the collector's own SHA-256.
 | `--extra-path PATH` | Also copy a file or directory, such as a web root or application log folder. Repeatable. |
 | `--encrypt-to-cert PEM` | Encrypt the archive to the RSA public key (2048 bits or more) in an X.509 PEM certificate. The plain archive is replaced by `.tar.gz.enc`. The evidence folder stays unencrypted. |
 | `--no-archive` | Skip the `.tar.gz`. |
-| `--timeout SECONDS` | Limit for each snapshot command. Default 300. The journal export and bodyfile have no limit. |
+| `--timeout SECONDS` | Limit for each snapshot command and scan. Default 300; package verification gets three times this. The journal export and bodyfile have no limit. A source that hits its limit keeps what it wrote and is marked Partial. |
 | `--case-id`, `--examiner` | Optional labels stored in the manifest. |
 
 ## What to check
