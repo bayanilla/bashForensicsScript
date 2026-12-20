@@ -14,6 +14,13 @@
 #   sudo bash collect-linux-triage.sh -o /mnt/evidence --profile logs
 #   sudo bash collect-linux-triage.sh -o /mnt/evidence --encrypt-to-cert triage.pem
 
+# Stop early, in POSIX syntax, when started with sh, dash or an old bash.
+if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO:-0}" -lt 4 ] ||
+    { [ "${BASH_VERSINFO:-0}" -eq 4 ] && [ "${BASH_VERSINFO[1]:-0}" -lt 2 ]; }; then
+    echo 'Run this script with bash 4.2 or later, for example: sudo bash collect-linux-triage.sh -o DIR' >&2
+    exit 1
+fi
+
 COLLECTOR_VERSION='1.0.0'
 COLLECTOR_FILE=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")
 
