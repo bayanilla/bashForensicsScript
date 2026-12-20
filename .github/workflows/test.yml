@@ -1,0 +1,44 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu-host:
+    # A full virtual machine with systemd, journald and sudo.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck
+        run: shellcheck -x -P SCRIPTDIR/.. collect-linux-triage.sh invoke-remote-triage.sh tests/test-linux-triage.sh
+      - name: Synthetic tests (unprivileged)
+        run: bash tests/test-linux-triage.sh
+      - name: Synthetic and real collection as root
+        timeout-minutes: 30
+        run: sudo bash tests/test-linux-triage.sh --real
+
+  distributions:
+    # Containers have no systemd or journal, so some sources are Unavailable,
+    # but every distribution's own tool versions are exercised.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [amazonlinux:2023, rockylinux:9, rockylinux:8, debian:12, ubuntu:22.04]
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install the base tools a server install already has
+        run: |
+          if command -v dnf >/dev/null; then
+            dnf install -y tar gzip findutils procps-ng iproute openssl python3 util-linux hostname diffutils
+          else
+            apt-get update && apt-get install -y procps iproute2 openssl python3 util-linux
+          fi
+      - uses: actions/checkout@v4
+      - name: Synthetic and real collection
+        run: bash tests/test-linux-triage.sh --real
