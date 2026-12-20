@@ -563,16 +563,28 @@ suid_listing() {
     return 0
 }
 
+# Files changed in the last 14 days. On a host launched from a new image (a
+# fresh EC2 AMI) almost every system file is "recent", so files under the
+# package-managed folders are listed without hashes; rpm -Va and
+# dpkg --verify cover their integrity. Files elsewhere are hashed up to 20 MiB.
 recent_listing() {
-    local dirs=() d PRUNE
+    local system=() other=() d PRUNE
     prune_args
-    for d in /etc /boot /usr /opt /srv /root /home /var/www /var/spool /var/lib/systemd \
-        /lib /lib64 /bin /sbin /tmp /var/tmp /dev/shm; do
-        [[ -d $d && ! -L $d ]] && dirs+=("$d")
+    for d in /usr /opt /lib /lib32 /lib64 /bin /sbin; do
+        [[ -d $d && ! -L $d ]] && system+=("$d")
+    done
+    for d in /etc /boot /srv /root /home /var/www /var/spool /var/lib/systemd /tmp /var/tmp /dev/shm; do
+        [[ -d $d && ! -L $d ]] && other+=("$d")
     done
     file_listing_header
-    find "${dirs[@]}" "${PRUNE[@]}" \( -type f -o -type l \) \( -mtime -14 -o -ctime -14 \) \
-        -printf "$listing_format" 2>/dev/null | hash_listing 20971520
+    if ((${#other[@]})); then
+        find "${other[@]}" "${PRUNE[@]}" \( -type f -o -type l \) \( -mtime -14 -o -ctime -14 \) \
+            -printf "$listing_format" 2>/dev/null | hash_listing 20971520
+    fi
+    if ((${#system[@]})); then
+        find "${system[@]}" "${PRUNE[@]}" \( -type f -o -type l \) \( -mtime -14 -o -ctime -14 \) \
+            -printf "${listing_format%\\0}\\t\\n" 2>/dev/null
+    fi
     return 0
 }
 
@@ -671,8 +683,11 @@ plan_snapshots() {
     # shellcheck disable=SC2016 # dpkg-query fields, not shell variables
     snap -i /var/lib/dpkg packages-dpkg dpkg-query -W -f '${Package}\t${Version}\t${Architecture}\t${Status}\n'
     snap -i /var/lib/rpm packages-rpm rpm -qa --qf '%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\t%{INSTALLTIME:date}\t%{VENDOR}\n'
-    snap -i /var/lib/dpkg -x '0 1' packages-dpkg-verify dpkg --verify
-    snap -i /var/lib/rpm -x '0 1' packages-rpm-verify rpm -Va
+    # Verification reads every packaged file; give it three times the usual limit.
+    run_source -i /var/lib/dpkg -x '0 1' Snapshot packages-dpkg-verify Snapshots/packages-dpkg-verify.txt \
+        "$((CMD_TIMEOUT * 3))" dpkg --verify
+    run_source -i /var/lib/rpm -x '0 1' Snapshot packages-rpm-verify Snapshots/packages-rpm-verify.txt \
+        "$((CMD_TIMEOUT * 3))" rpm -Va
     snap -i /run/snapd.socket packages-snap snap list
     snap -i /var/run/docker.sock containers-docker docker ps -a --no-trunc
     snap -i /var/run/docker.sock containers-docker-images docker images --no-trunc --digests

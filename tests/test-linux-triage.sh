@@ -130,7 +130,8 @@ test_synthetic_collection() {
         snap -i /no/such/path gated printf 'x\n'
         snap -x '0 1' allowed sh -c 'echo changed; exit 1'
         snap timed-out sleep 10
-        snap function-source process_details
+        # A function of the collector, run in a child bash under its own limit.
+        run_source Snapshot function-source Snapshots/function-source.txt 120 process_details
     }
     plan_artifacts() {
         copy_src Artifact Files Artifacts/Files -e 'ssh_host_*_key' -- "$FIX/etc" "$FIX/home" "$FIX/etc/passwd" /no/such/file
